@@ -1,11 +1,15 @@
+package com.recipehub.backend.service;
+
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.stereotype.Service;
+
+import com.recipehub.backend.dto.RecipeRequest;
 import com.recipehub.backend.dto.RecipeResponse;
 import com.recipehub.backend.entity.Recipe;
 import com.recipehub.backend.mapper.RecipeMapper;
 import com.recipehub.backend.repository.RecipeRepository;
-import org.springframework.stereotype.Service;
-
-import java.util.List;
-import java.util.Optional;
 
 @Service
 public class RecipeService {
@@ -28,8 +32,12 @@ public class RecipeService {
                 .map(RecipeMapper::toResponse);
     }
 
-    public Recipe saveRecipe(Recipe recipe) {
-        return recipeRepository.save(recipe);
+    public RecipeResponse createRecipe(RecipeRequest request) {
+        Recipe recipe = RecipeMapper.toEntity(request);
+
+        Recipe savedRecipe = recipeRepository.save(recipe);
+
+        return RecipeMapper.toResponse(savedRecipe);
     }
 
     public void deleteRecipe(Long id) {
