@@ -1,0 +1,30 @@
+name: modern-recipe-library-tests
+
+services:
+  test-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: recipehub_test
+      POSTGRES_USER: recipehub_test
+      POSTGRES_PASSWORD: local_test_only
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U recipehub_test -d recipehub_test
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  tests:
+    build:
+      context: ./backend
+      target: sources
+    depends_on:
+      test-db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://test-db:5432/recipehub_test
+      SPRING_DATASOURCE_USERNAME: recipehub_test
+      SPRING_DATASOURCE_PASSWORD: local_test_only
+      SPRING_DOCKER_COMPOSE_ENABLED: "false"
+    command: sh mvnw -B test
