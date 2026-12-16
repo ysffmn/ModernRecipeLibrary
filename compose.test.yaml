@@ -10,7 +10,7 @@ services:
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "recipehub_test", "-d", "recipehub_test"]
+      test: pg_isready -h 127.0.0.1 -U recipehub_test -d recipehub_test
       interval: 2s
       timeout: 3s
       retries: 30
@@ -27,4 +27,4 @@ services:
       SPRING_DATASOURCE_USERNAME: recipehub_test
       SPRING_DATASOURCE_PASSWORD: local_test_only
       SPRING_DOCKER_COMPOSE_ENABLED: "false"
-    command: ["sh", "mvnw", "-B", "test"]
+    command: sh mvnw -B test

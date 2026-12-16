@@ -1,17 +1,19 @@
 package com.recipehub.backend;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -25,41 +27,69 @@ class RecipeIntegrationTest {
     @Autowired JdbcTemplate jdbc;
 
     @Test
-    void userCanSaveReopenFindAndDeleteRecipe() throws Exception {
-        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
-        var title = "Recipe-" + UUID.randomUUID();
-        var body = """
-                {"title":"%s","description":"Mix and bake","cookingTime":20,"servings":3}
+    void recipeLifecycle() throws Exception {
+        MockMvc api = MockMvcBuilders.webAppContextSetup(context).build();
+        String title = "Pancakes " + UUID.randomUUID();
+
+        long id = createRecipe(api, title);
+        checkRecipeDetails(api, id, title);
+        checkRecipeInCatalog(api, title);
+        deleteRecipeAndCheckRemoval(api, id);
+    }
+
+    private long createRecipe(MockMvc api, String title) throws Exception {
+        String recipe = """
+                {
+                    "title": "%s",
+                    "description": "Mix and bake",
+                    "cookingTime": 20,
+                    "servings": 3
+                }
                 """.formatted(title);
 
-        var created = mvc.perform(post("/api/recipes")
-                        .contentType(MediaType.APPLICATION_JSON).content(body))
+        var response = api.perform(post("/api/recipes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(recipe))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").isNumber())
-                .andExpect(jsonPath("$.title").value(title));
+                .andExpect(jsonPath("$.title").value(title))
+                .andExpect(jsonPath("$.id").isNumber());
 
-        // Read the stored ID independently from PostgreSQL, bypassing the JPA cache.
         entityManager.flush();
         entityManager.clear();
-        long id = jdbc.queryForObject("SELECT id FROM recipes WHERE title = ?", Long.class, title);
-        created.andExpect(jsonPath("$.id").value(org.hamcrest.Matchers.equalTo(id), Long.class));
-        mvc.perform(get("/api/recipes/{id}", id))
+
+        String sql = "SELECT id FROM recipes WHERE title = ?";
+        long id = jdbc.queryForObject(sql, Long.class, title);
+        response.andExpect(jsonPath("$.id").value(equalTo(id), Long.class));
+        return id;
+    }
+
+    private void checkRecipeDetails(MockMvc api, long id, String title) throws Exception {
+        api.perform(get("/api/recipes/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value(title))
                 .andExpect(jsonPath("$.description").value("Mix and bake"))
                 .andExpect(jsonPath("$.cookingTime").value(20))
                 .andExpect(jsonPath("$.servings").value(3));
-        mvc.perform(get("/api/recipes"))
+    }
+
+    private void checkRecipeInCatalog(MockMvc api, String title) throws Exception {
+        api.perform(get("/api/recipes"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].title", hasItem(title)));
+    }
 
-        mvc.perform(delete("/api/recipes/{id}", id))
+    private void deleteRecipeAndCheckRemoval(MockMvc api, long id) throws Exception {
+        api.perform(delete("/api/recipes/{id}", id))
                 .andExpect(status().isNoContent());
+
         entityManager.flush();
         entityManager.clear();
-        long remaining = jdbc.queryForObject("SELECT count(*) FROM recipes WHERE id = ?", Long.class, id);
+
+        String sql = "SELECT count(*) FROM recipes WHERE id = ?";
+        long remaining = jdbc.queryForObject(sql, Long.class, id);
         assertEquals(0L, remaining);
-        mvc.perform(get("/api/recipes/{id}", id))
+
+        api.perform(get("/api/recipes/{id}", id))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").exists());
     }
